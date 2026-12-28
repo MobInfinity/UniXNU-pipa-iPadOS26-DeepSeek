@@ -130,12 +130,13 @@ if not _have_full_inputs:
                    and 'NATIVE_LEGACY_MACOS' in (p/'NativeLegacyDisplay.cpp').read_text(errors='ignore')),None)
     _use_macos27_display=bool(_is_macos27 and _kc_path and _gop_dir)
     if not _use_macos27_display:
-        # The audio DSP objects compiled above call the QCOM transport helpers.
-        # The macOS 27.3 branch below compiles their C sources itself; the
-        # first-pass iPadOS path needs them too or the kernel link misses every
-        # qcom_glink/mdt/qmp/rpmh/smem/smp2p symbol.
+        # The first-pass iPadOS objects call the audio DSP, PMGR and QCOM
+        # transport helpers. Compile the same BSD C helper set the macOS 27.3
+        # branch builds below: PipaProf/PipaSlpiDev/PipaBluetoothTty/FatVolume
+        # and the QCOM glink/mdt/qmp/rpmh/smem/smp2p implementations.
         qcom_rec=json.loads((ROOT/'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/kern_exec.o.json').read_text().strip().rstrip(','))
-        for bsd_name in ('QcomGlink','QcomMdt','QcomQmp','QcomRpmh','QcomSmem','QcomSmp2p'):
+        for bsd_name in ('PipaBluetoothTty','PipaAdspFirmware','PipaAprSysctl','PipaAlsSysctl','PipaSlpiDev','PipaProf',
+                         'QcomGlink','QcomMdt','QcomQmp','QcomRpmh','QcomSmem','QcomSmp2p','FatVolume'):
             qcom_src=ROOT/'kits/pipa'/f'{bsd_name}.c';qcom_o=fp_dir/f'{bsd_name}.o';qcom_cmd=[];qa=qcom_rec['arguments'];qi=0
             while qi<len(qa):
                 v=qa[qi]
@@ -1344,6 +1345,22 @@ static_assert(sizeof(IORS232SerialStreamSync) == 0x98, "26C5035r IORS232SerialSt
             '    (void)op; (void)t; (void)in; (void)inSz; (void)out; (void)outSz; return -536870201;\n'
             '}\n'
             'F void *native_gop_handoff_memory(void) { return 0; }\n'
+            # First-pass iPadOS 26 has no PipaEthernet.cpp (IONetworkingFamily is macOS-only)
+            # and no GpuProbe.cpp; keep the weak_import hooks linkable with no-op stubs.
+            'F void pipa_ethernet_probe(void) {}\n'
+            'F int pipa_eth_ifname(char name[16]) { if (name) name[0] = 0; return 0; }\n'
+            'F void pipa_eth_rx_frame(const uint8_t *eth, size_t len) { (void)eth; (void)len; }\n'
+            'F void pipa_eth_rx_packet(void *ctx, size_t len, int (*rd)(void *, void *, size_t)) { (void)ctx; (void)len; (void)rd; }\n'
+            'F void pipa_eth_rx_flush(void) {}\n'
+            'F void pipa_eth_set_link(int up, uint64_t speed) { (void)up; (void)speed; }\n'
+            'F void pipa_eth_set_mac(const uint8_t mac[6]) { (void)mac; }\n'
+            'F void pipa_eth_apply_mac(void) {}\n'
+            'F int pipa_sleep_ddr(int low) { (void)low; return -2; }\n'
+            'F int pipa_sleep_pdc(int on) { (void)on; return -2; }\n'
+            'F int pipa_sleep_sets(int on) { (void)on; return -2; }\n'
+            'F int pipa_sleep_timer(int on) { (void)on; return -2; }\n'
+            'F int pipa_sleep_votes(int low) { (void)low; return -2; }\n'
+            'F int pipa_llcc_set(unsigned mask) { (void)mask; return -2; }\n'
         )
     else:
         if not _use_keystore:
