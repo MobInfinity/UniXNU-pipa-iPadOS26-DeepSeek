@@ -16,10 +16,7 @@
 # DeepSeek: diagnostic-only GPUBundles trace patch does not apply to the
 # current XNU / UniXNU main context. Keep the file for a later rebase; skip it
 # for the iPadOS 26 host build validation.
-# 08-decmpfs-swpac-verify-clean.patch
-# DeepSeek: the upstream patch is written against the macOS 27.3 cshash
-# stack (cs_text_fixup_signed_copy). Temporarily disabled while rebasing it
-# onto the iPadOS 26 XNU baseline; see the host build notes.
+08-decmpfs-swpac-verify-clean.patch
 09-swpac-skip-vmtc-revalidate.patch
 10-swpac-cs-ready-reasons.patch
 11-swpac-cs-ready-managed-pages.patch

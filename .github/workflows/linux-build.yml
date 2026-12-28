@@ -98,6 +98,8 @@ jobs:
           fi
           echo "=== UniXNU.patch -> UniXNU core ==="
           git -C "$UNIXNU_DIR" apply "$DEVICE_DIR/patches/submodules/UniXNU.patch"
+          echo "=== UniXNU-linux-profile-target.patch -> UniXNU core ==="
+          git -C "$UNIXNU_DIR" apply "$DEVICE_DIR/patches/submodules/UniXNU-linux-profile-target.patch"
 
       - name: Download verified UEFI firmware and pipa DTB
         run: |
