@@ -26,7 +26,10 @@
 16-pipa-no-gpu-carveout.patch
 17-swpac-anonymous-pages.patch
 18-pipa-psci-idle.patch
-19-pipa-bt-h4-pacfix-swpac.patch
+# 19-pipa-bt-h4-pacfix-swpac.patch
+# DeepSeek: this is a build fix for the macOS-only
+# macos-bt-h4-prestop-pac-guard.patch, which the iPadOS 26 profile does not
+# carry. Skip it until that guard is ported.
 21-root-volume-display-name.patch
 22-pipa-core-pull.patch
 23-compressor-free-reserve-4k.patch
