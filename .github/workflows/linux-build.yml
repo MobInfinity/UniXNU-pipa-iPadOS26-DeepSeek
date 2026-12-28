@@ -18,6 +18,11 @@ on:
         required: false
         default: false
         type: boolean
+      dummy_data_seed:
+        description: "Experimental: pass a 1 MiB zero placeholder as --data-ramdisk (not a valid APFS Data seed; NOT bootable)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -279,6 +284,7 @@ jobs:
           UNIXNU_ATH12K_DIR: ${{ github.workspace }}/unixnu-deps/Ath12kWifi
           UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID || '0123456789abcdef' }}
           EXTRA_BOOT_ARGS: ${{ inputs.extra_boot_args }}
+          DUMMY_DATA_SEED: ${{ inputs.dummy_data_seed }}
         run: |
           set -o pipefail
           cd "$UNIXNU_DIR"
@@ -288,7 +294,13 @@ jobs:
               EXTRA_ARGS+=(--kernel-arg "$kv")
             done
           fi
-          ./unixnu build payload -D "$DEVICE_DIR" --os 26 --out "$OUT_DIR" --unique-chip-id "$UNIXNU_UNIQUE_CHIP_ID" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} 2>&1 | tee "$RUNNER_TEMP/payload.log"
+          DATA_ARGS=()
+          if [ "$DUMMY_DATA_SEED" = "true" ]; then
+            dd if=/dev/zero of="$RUNNER_TEMP/host-validation-data.img" bs=1M count=1 status=none
+            DATA_ARGS=(--data-ramdisk "$RUNNER_TEMP/host-validation-data.img")
+            echo "::warning::Host-validation placeholder Data seed in use; the payload has no valid APFS Data and is NOT bootable."
+          fi
+          ./unixnu build payload -D "$DEVICE_DIR" --os 26 --out "$OUT_DIR" --unique-chip-id "$UNIXNU_UNIQUE_CHIP_ID" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} ${DATA_ARGS[@]+"${DATA_ARGS[@]}"} 2>&1 | tee "$RUNNER_TEMP/payload.log"
           exit "${PIPESTATUS[0]}"
 
       - name: Build userdata (dry-run by default)
@@ -351,6 +363,7 @@ jobs:
           USERDATA_OUTCOME: ${{ steps.userdata.outcome }}
           BOOTIMG_OUTCOME: ${{ steps.bootimg.outcome }}
           ALLOW_MISSING_PRELINK: ${{ inputs.allow_missing_prelink }}
+          DUMMY_DATA_SEED: ${{ inputs.dummy_data_seed }}
         run: |
           {
             echo "## Linux UniXNU pipa iPadOS 26.5.2 build"
@@ -363,9 +376,13 @@ jobs:
             echo "| userdata | $USERDATA_OUTCOME |"
             echo "| bootimg | $BOOTIMG_OUTCOME |"
             echo "| allow-missing prelink | $ALLOW_MISSING_PRELINK |"
+            echo "| dummy data seed | $DUMMY_DATA_SEED |"
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$ALLOW_MISSING_PRELINK" = "true" ]; then
             echo "::warning::This image was built with XnuPrelink --allow-missing. It has unresolved references and is a host validation artifact, not a bootable or flashable image."
+          fi
+          if [ "$DUMMY_DATA_SEED" = "true" ]; then
+            echo "::warning::The payload uses a 1 MiB zero placeholder Data seed. It is not a valid APFS Data volume and is a host validation artifact only."
           fi
           if [ "$KERNEL_OUTCOME" != "success" ] || [ "$PAYLOAD_OUTCOME" != "success" ] || [ "$BOOTIMG_OUTCOME" != "success" ]; then
             echo "::error::Linux build did not complete cleanly (kernel=$KERNEL_OUTCOME payload=$PAYLOAD_OUTCOME bootimg=$BOOTIMG_OUTCOME)"
