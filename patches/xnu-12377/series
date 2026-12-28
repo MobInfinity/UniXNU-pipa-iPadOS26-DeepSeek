@@ -2,6 +2,10 @@
 # Applied by device:patches/xnu-12377/series AFTER arch:patches/xnu/series (native-pac-keys.patch,
 # native-pac-arm64-user-jop.patch, native-4k-shared-region-slide.patch, arm64e-threaded-starts.patch)
 # and os:patches/xnu/series.
+# DeepSeek: upstream clang (Linux toolchain) rejects Apple clang's four-argument
+# __ptrauth. From xNekom/UniXNU-mondrian feat/ios27; Apple clang keeps the
+# four-argument spelling, the Linux toolchain uses the three-argument form.
+00-linux-ptrauth-string-discriminator.patch
 01-sw-pac-config-and-keys.patch
 02-sw-pac-canonical-pointers.patch
 03-sw-pac-sleh-synchronous.patch
