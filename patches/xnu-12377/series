@@ -8,7 +8,10 @@
 04-macos-4k-512g-user-va.patch
 05-macos-lockdown-mode-state-public.patch
 06-smp-clean-cpu-ttep.patch
-07-trace-gpubundles-open-cs.patch
+# 07-trace-gpubundles-open-cs.patch
+# DeepSeek: diagnostic-only GPUBundles trace patch does not apply to the
+# current XNU / UniXNU main context. Keep the file for a later rebase; skip it
+# for the iPadOS 26 host build validation.
 08-decmpfs-swpac-verify-clean.patch
 09-swpac-skip-vmtc-revalidate.patch
 10-swpac-cs-ready-reasons.patch
