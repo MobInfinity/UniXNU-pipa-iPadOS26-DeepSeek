@@ -13,6 +13,11 @@ on:
         required: false
         default: ""
         type: string
+      allow_missing_prelink:
+        description: "Experimental: pass --allow-missing to XnuPrelink (incomplete mapping; host validation only, NOT bootable)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -185,9 +190,18 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           UNIXNU_ATH12K_DIR: ${{ github.workspace }}/unixnu-deps/Ath12kWifi
+          ALLOW_MISSING_PRELINK: ${{ inputs.allow_missing_prelink }}
         run: |
           set -o pipefail
           cd "$UNIXNU_DIR"
+          if [ "$ALLOW_MISSING_PRELINK" = "true" ]; then
+            echo "::warning::Experimental XnuPrelink --allow-missing enabled: unresolved references will be stubbed; image is NOT bootable/flashable."
+            cat >> "$DEVICE_DIR/board.toml" <<'EOF'
+
+            [os_overrides."ipados-26.5.2-23F84".kernel.prelink]
+            extra_args = ["--allow-missing"]
+            EOF
+          fi
           ./unixnu build kernel -D "$DEVICE_DIR" --os 26 --out "$OUT_DIR" 2>&1 | tee "$RUNNER_TEMP/kernel.log"
           exit "${PIPESTATUS[0]}"
 
@@ -336,6 +350,7 @@ jobs:
           PAYLOAD_OUTCOME: ${{ steps.payload.outcome }}
           USERDATA_OUTCOME: ${{ steps.userdata.outcome }}
           BOOTIMG_OUTCOME: ${{ steps.bootimg.outcome }}
+          ALLOW_MISSING_PRELINK: ${{ inputs.allow_missing_prelink }}
         run: |
           {
             echo "## Linux UniXNU pipa iPadOS 26.5.2 build"
@@ -347,7 +362,11 @@ jobs:
             echo "| payload | $PAYLOAD_OUTCOME |"
             echo "| userdata | $USERDATA_OUTCOME |"
             echo "| bootimg | $BOOTIMG_OUTCOME |"
+            echo "| allow-missing prelink | $ALLOW_MISSING_PRELINK |"
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$ALLOW_MISSING_PRELINK" = "true" ]; then
+            echo "::warning::This image was built with XnuPrelink --allow-missing. It has unresolved references and is a host validation artifact, not a bootable or flashable image."
+          fi
           if [ "$KERNEL_OUTCOME" != "success" ] || [ "$PAYLOAD_OUTCOME" != "success" ] || [ "$BOOTIMG_OUTCOME" != "success" ]; then
             echo "::error::Linux build did not complete cleanly (kernel=$KERNEL_OUTCOME payload=$PAYLOAD_OUTCOME bootimg=$BOOTIMG_OUTCOME)"
             exit 1
