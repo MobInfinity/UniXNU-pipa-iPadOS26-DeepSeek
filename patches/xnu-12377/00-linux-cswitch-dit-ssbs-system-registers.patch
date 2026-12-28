@@ -1,0 +1,40 @@
+diff --git a/osfmk/arm64/cswitch.s b/osfmk/arm64/cswitch.s
+index a191eb3..a11b4c0 100644
+--- a/osfmk/arm64/cswitch.s
++++ b/osfmk/arm64/cswitch.s
+@@ -64,7 +64,7 @@
+ 	ldrh	w$1, [x$1, EXT(gARM_FEAT_SSBS)@pageoff]
+ 	cbz		x$1, 1f
+ #endif
+-	mrs		x$1, SSBS
++	mrs		x$1, S3_3_C4_C2_6
+ 	lsr     x$1, x$1, #0 + PSR64_SSBS_SHIFT_64
+ 	strb	w$1, [$0, SS64_KERNEL_SSBS]
+ 1:
+@@ -75,7 +75,7 @@
+ 	strb	w$1, [$0, SS64_KERNEL_TCO]
+ #endif //HAS_MTE
+ #if __ARM_ARCH_8_4__
+-	mrs		x$1, DIT
++	mrs		x$1, S3_3_C4_C2_5
+ 	lsr     x$1, x$1, #0 + PSR64_DIT_SHIFT
+ 	strb	w$1, [$0, SS64_KERNEL_DIT]
+ #endif //__ARM_ARCH_8_4__
+@@ -133,7 +133,7 @@
+ #endif // APPLEVIRTUALPLATFORM
+ 	ldrb	w$1, [$0, SS64_KERNEL_SSBS]
+ 	lsl     x$1, x$1, #0 + PSR64_SSBS_SHIFT_64
+-	msr		SSBS, x$1
++	msr		S3_3_C4_C2_6, x$1
+ 1:
+ #endif // HAS_ARM_FEAT_SSBS2
+ #if HAS_MTE
+@@ -149,7 +149,7 @@
+ #if __ARM_ARCH_8_4__
+ 	ldrb	w$1, [$0, SS64_KERNEL_DIT]
+ 	lsl     x$1, x$1, #0 + PSR64_DIT_SHIFT
+-	msr		DIT, x$1
++	msr		S3_3_C4_C2_5, x$1
+ #endif //__ARM_ARCH_8_4__
+ 
+ 	ldr		d8,	[$0, NS64_KERNEL_D8]

@@ -6,6 +6,10 @@
 # __ptrauth. From xNekom/UniXNU-mondrian feat/ios27; Apple clang keeps the
 # four-argument spelling, the Linux toolchain uses the three-argument form.
 00-linux-ptrauth-string-discriminator.patch
+# DeepSeek: upstream clang only accepts the SSBS/DIT system register aliases
+# when the +ssbs/+dit target features are enabled. Use the same encoded names
+# as XNU's corecrypto and arm64 tests; the instruction encodings are unchanged.
+00-linux-cswitch-dit-ssbs-system-registers.patch
 01-sw-pac-config-and-keys.patch
 02-sw-pac-canonical-pointers.patch
 03-sw-pac-sleh-synchronous.patch
