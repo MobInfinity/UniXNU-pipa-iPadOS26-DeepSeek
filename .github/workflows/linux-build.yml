@@ -99,32 +99,6 @@ jobs:
           echo "=== UniXNU.patch -> UniXNU core ==="
           git -C "$UNIXNU_DIR" apply "$DEVICE_DIR/patches/submodules/UniXNU.patch"
 
-      - name: Add cshash XNU prerequisites to iPadOS 26 profile
-        run: |
-          set -euo pipefail
-          os_dir="$UNIXNU_DIR/profiles/os/ipados-26.5.2-23F84"
-          mac_dir="$UNIXNU_DIR/profiles/os/macos-27.3-26C5035r/patches/xnu-12377"
-          mkdir -p "$os_dir/patches/xnu-12377"
-          patches=(
-            cshash-native4k-stats.patch
-            cshash-native4k-parallel.patch
-            cshash-native4k-lazy.patch
-            cssha-digest-time.patch
-            cshash-signed-text-revalidation.patch
-            cshash-compressed-text-revalidation.patch
-            cshash-timebase-fixup-revalidation.patch
-          )
-          series="$os_dir/patches/xnu/series"
-          for patch in "${patches[@]}"; do
-            test -f "$mac_dir/$patch"
-            cp "$mac_dir/$patch" "$os_dir/patches/xnu-12377/$patch"
-          done
-          printf '\n# iPadOS 26 host-build prerequisites: cshash/Native4K text revalidation (from macOS 27.3 profile)\n' >> "$series"
-          for patch in "${patches[@]}"; do
-            printf '../xnu-12377/%s\n' "$patch" >> "$series"
-          done
-          cat "$series"
-
       - name: Download verified UEFI firmware and pipa DTB
         run: |
           set -euo pipefail
