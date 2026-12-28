@@ -3,6 +3,8 @@
 Multi-OS **UniXNU** device repository (Format 2) for the **Xiaomi Pad 6 (`pipa`, Qualcomm SM8250-AC / Snapdragon 870)** supporting four Apple OS profiles:
 
 > **DeepSeek experimental fork:** This fork adds the `ipados-26.5.2-23F84` profile to the macOS Actions build matrix for host-side verification only. The build uses the `macos-26-intel` runner (Xcode 26.6) to avoid the GitHub macOS ARM runner capacity shortage. The profile has not been booted on hardware.
+>
+> **Linux host-validation workflow (DeepSeek):** `.github/workflows/linux-build.yml` builds this profile on Ubuntu 24.04 using the repository's first-pass screen/driver stubs. It is toolchain validation only: the experimental `allow_missing_prelink` and `dummy_data_seed` options produce incomplete, non-bootable artifacts (XnuPrelink reports unresolved references, and the placeholder Data seed is not APFS). A bootable iPadOS 26 image still requires the owner's complete reference, firmware and Data seed inputs; nothing here has been booted on hardware.
 
 | Profile (`board.toml`) | CLI Flag | Arch / XNU | Defconfig | `kernel_args` | Status |
 | --- | --- | --- | --- | --- | --- |
