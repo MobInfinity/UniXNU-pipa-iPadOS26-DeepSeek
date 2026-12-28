@@ -60,10 +60,21 @@ jobs:
           sudo apt-get update -o Acquire::Retries=10 -o Acquire::http::Timeout=30
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             -o Acquire::Retries=10 -o Acquire::http::Timeout=30 \
-            build-essential pkg-config ninja-build cmake flex bison \
+            build-essential pkg-config ninja-build cmake flex bison gnupg \
             python3-dev python3-venv xz-utils bzip2 cpio rsync curl wget git ca-certificates \
             zstd file ripgrep jq libssl-dev zlib1g-dev libbsd-dev uuid-dev llvm llvm-dev libclang-dev lld \
             tcsh unifdef mtools device-tree-compiler
+
+      - name: Install LLVM 20 objcopy for Mach-O object editing
+        run: |
+          set -euo pipefail
+          # Ubuntu 24.04's LLVM 18 llvm-objcopy rejects --globalize-symbol on
+          # Mach-O; the Mach-O symbol-modification flags landed in LLVM 20.
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo gpg --dearmor --yes -o /usr/share/keyrings/llvm-apt.gpg
+          echo 'deb [signed-by=/usr/share/keyrings/llvm-apt.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-20 main' | sudo tee /etc/apt/sources.list.d/llvm-20.list
+          sudo apt-get update -o Acquire::Retries=10 -o Acquire::http::Timeout=30
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends llvm-20
+          /usr/lib/llvm-20/bin/llvm-objcopy --version | head -n 1
 
       - name: Clone upstream UniXNU, Ath12kWifi and uefi-pipa
         run: |
@@ -133,7 +144,13 @@ jobs:
           set -euo pipefail
           mkdir -p "$HOME/llvm-bin"
           for tool in llvm-nm llvm-objcopy llvm-size llvm-readelf llvm-ar llvm-strip ld.lld; do
-            found="$(command -v "$tool" || true)"
+            found=""
+            if [ "$tool" = llvm-objcopy ] && [ -x /usr/lib/llvm-20/bin/llvm-objcopy ]; then
+              found=/usr/lib/llvm-20/bin/llvm-objcopy
+            fi
+            if [ -z "$found" ]; then
+              found="$(command -v "$tool" || true)"
+            fi
             if [ -z "$found" ]; then
               found="$(compgen -c "$tool-" | sort -V | tail -n 1 || true)"
               found="$(command -v "$found" || true)"
