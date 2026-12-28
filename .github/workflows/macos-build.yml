@@ -25,7 +25,7 @@ on:
         default: true
         type: boolean
       xcode:
-        description: "Xcode version on macos-26 (e.g. 26.6, or 'auto' to pick 26.6 / newest installed)"
+        description: "Xcode version on macos-26-intel (e.g. 26.6, or 'auto' to pick 26.6 / newest installed)"
         required: false
         default: "auto"
         type: string
@@ -120,7 +120,7 @@ jobs:
   build:
     name: Build ${{ matrix.id }} (${{ matrix.defconfig }})
     needs: prepare-matrix
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 360
     strategy:
       fail-fast: false
