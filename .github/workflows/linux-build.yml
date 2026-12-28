@@ -1,0 +1,275 @@
+name: Linux UniXNU pipa Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_userdata:
+        description: "Also run full ./unixnu build userdata (requires ~20 GiB disk; otherwise dry-run)"
+        required: false
+        default: false
+        type: boolean
+      extra_boot_args:
+        description: "Optional space-separated extra --kernel-arg entries"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-build-${{ github.ref }}-ipados-26.5.2
+  cancel-in-progress: false
+
+env:
+  TARGET_ID: ipados-26.5.2
+  UNIXNU_TOOLCHAIN: /opt/unixnu-linux
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build ipados-26.5.2 on Ubuntu 24.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      OUT_DIR: ${{ github.workspace }}/out
+      DEVICE_DIR: ${{ github.workspace }}/device
+      UNIXNU_DIR: ${{ github.workspace }}/unixnu-deps/UniXNU
+      UEFI_DIR: ${{ github.workspace }}/unixnu-deps/uefi-pipa
+      ATH12K_DIR: ${{ github.workspace }}/unixnu-deps/Ath12kWifi
+    steps:
+      - name: Checkout device repository
+        uses: actions/checkout@v4
+        with:
+          path: device
+          submodules: recursive
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install host dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -o Acquire::Retries=10 -o Acquire::http::Timeout=30
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            -o Acquire::Retries=10 -o Acquire::http::Timeout=30 \
+            build-essential pkg-config ninja-build cmake flex bison \
+            python3-dev python3-venv xz-utils bzip2 cpio rsync curl wget git ca-certificates \
+            zstd file ripgrep jq libssl-dev zlib1g-dev libbsd-dev uuid-dev llvm llvm-dev libclang-dev lld \
+            tcsh unifdef mtools device-tree-compiler
+
+      - name: Clone upstream UniXNU, Ath12kWifi and uefi-pipa
+        run: |
+          set -euo pipefail
+          mkdir -p unixnu-deps
+          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/UniXNU/UniXNU.git "$UNIXNU_DIR"
+          git clone --depth 1 https://github.com/UniXNU/Ath12kWifi.git "$ATH12K_DIR"
+          git clone --depth 1 https://github.com/xVanTuring/uefi-pipa.git "$UEFI_DIR"
+          echo "UniXNU core: $(git -C "$UNIXNU_DIR" rev-parse HEAD)"
+          echo "Ath12kWifi:  $(git -C "$ATH12K_DIR" rev-parse HEAD)"
+          echo "uefi-pipa:   $(git -C "$UEFI_DIR" rev-parse HEAD)"
+
+      - name: Apply verified submodule patches and UniXNU core patch
+        run: |
+          set -euo pipefail
+          for spec in "drivers/Adreno650:Adreno650.patch" "drivers/PipaUfs:PipaUfs.patch" "kits/ArmSmmu4K:ArmSmmu4K.patch"; do
+            dir="${spec%%:*}"; patch="${spec##*:}"
+            echo "=== $patch -> $dir ==="
+            git -C "$DEVICE_DIR/$dir" apply "$DEVICE_DIR/patches/submodules/$patch"
+          done
+          if git -C "$DEVICE_DIR/drivers/GopFramebuffer" apply --check "$DEVICE_DIR/patches/submodules/GopFramebuffer.patch"; then
+            echo "=== GopFramebuffer.patch -> drivers/GopFramebuffer ==="
+            git -C "$DEVICE_DIR/drivers/GopFramebuffer" apply "$DEVICE_DIR/patches/submodules/GopFramebuffer.patch"
+          else
+            echo "::warning::GopFramebuffer.patch does not apply to the pinned submodule; skipped for this build attempt"
+          fi
+          echo "=== UniXNU.patch -> UniXNU core ==="
+          git -C "$UNIXNU_DIR" apply "$DEVICE_DIR/patches/submodules/UniXNU.patch"
+
+      - name: Download verified UEFI firmware and pipa DTB
+        run: |
+          set -euo pipefail
+          mkdir -p "$UEFI_DIR/Build/pipaPkg/DEBUG_CLANGPDB/FV" "$UEFI_DIR/Resources/DTBs"
+          base="https://github.com/${{ github.repository }}/releases/download/uefi-pipa-v1"
+          curl -sS -L --fail --retry 3 -o "$UEFI_DIR/Build/pipaPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd" "$base/SILICIUM_UEFI.fd"
+          curl -sS -L --fail --retry 3 -o "$UEFI_DIR/Resources/DTBs/pipa.dtb" "$base/pipa.dtb"
+          sha256sum "$UEFI_DIR/Build/pipaPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd" "$UEFI_DIR/Resources/DTBs/pipa.dtb"
+
+      - name: Install prebuilt Linux toolchain
+        run: |
+          set -euo pipefail
+          asset="unixnu-linux-toolchain-tc-24.04-b6dbb345d9f6236d.tar.zst"
+          url="https://github.com/ilylty/unixnu-toolchain/releases/download/tc-24.04-b6dbb345d9f6236d/$asset"
+          curl -sS -L --fail --retry 3 -o "$RUNNER_TEMP/$asset" "$url"
+          echo "264133cfdc07dae3edb7c429e2750e560f516858a61d9ec8ee4d1d652985fd04  $RUNNER_TEMP/$asset" | sha256sum -c -
+          sudo tar --numeric-owner -C /opt --zstd -xf "$RUNNER_TEMP/$asset"
+          test -x /opt/unixnu-linux/llvm/bin/clang
+          sudo env UNIXNU_TOOLCHAIN="$UNIXNU_TOOLCHAIN" python3 "$UNIXNU_DIR/scripts/linux/setup-toolchain.py" "$UNIXNU_TOOLCHAIN"
+          sudo chown -R "$(id -u):$(id -g)" "$UNIXNU_TOOLCHAIN"
+          "$UNIXNU_TOOLCHAIN/llvm/bin/clang" --version | head -n 1
+          ls -l /usr/bin/xcrun /usr/bin/plutil /usr/bin/codesign
+          llvm_config="$(command -v llvm-config || command -v llvm-config-18 || command -v llvm-config-19 || true)"
+          if [ -n "$llvm_config" ]; then
+            UNIXNU_TOOLCHAIN="$UNIXNU_TOOLCHAIN" python3 "$UNIXNU_DIR/scripts/linux/setup-toolchain.py" --check --llvm-config "$llvm_config"
+          fi
+
+      - name: Provide unversioned LLVM host tools
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/llvm-bin"
+          for tool in llvm-nm llvm-objcopy llvm-size llvm-readelf llvm-ar llvm-strip ld.lld; do
+            found="$(command -v "$tool" || true)"
+            if [ -z "$found" ]; then
+              found="$(compgen -c "$tool-" | sort -V | tail -n 1 || true)"
+              found="$(command -v "$found" || true)"
+            fi
+            if [ -z "$found" ]; then
+              echo "::error::Cannot find $tool"
+              exit 1
+            fi
+            ln -sf "$found" "$HOME/llvm-bin/$tool"
+            echo "$tool -> $found"
+          done
+          echo "$HOME/llvm-bin" >> "$GITHUB_PATH"
+
+      - name: Configure, fetch sources, IPSW and assemble tree
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          UNIXNU_ATH12K_DIR: ${{ github.workspace }}/unixnu-deps/Ath12kWifi
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT_DIR"
+          cd "$UNIXNU_DIR"
+          ./unixnu defconfig pipa_ipados26_defconfig -D "$DEVICE_DIR" --os 26 --out "$OUT_DIR"
+          ./unixnu status --json -D "$DEVICE_DIR" --os 26 --out "$OUT_DIR" | tee "$RUNNER_TEMP/status.json"
+          ./unixnu fetch -D "$DEVICE_DIR" --os 26 --out "$OUT_DIR"
+          ./unixnu ipsw info -D "$DEVICE_DIR" --os 26 --out "$OUT_DIR"
+          ./unixnu ipsw fetch -D "$DEVICE_DIR" --os 26 --out "$OUT_DIR"
+          ./unixnu tree -D "$DEVICE_DIR" --os 26 --out "$OUT_DIR"
+
+      - name: Build XNU kernel
+        id: kernel
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          UNIXNU_ATH12K_DIR: ${{ github.workspace }}/unixnu-deps/Ath12kWifi
+        run: |
+          set -o pipefail
+          cd "$UNIXNU_DIR"
+          ./unixnu build kernel -D "$DEVICE_DIR" --os 26 --out "$OUT_DIR" 2>&1 | tee "$RUNNER_TEMP/kernel.log"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Rewrite arm64e PAC instructions in kernel
+        id: swpac
+        continue-on-error: true
+        if: steps.kernel.outcome == 'success'
+        run: |
+          set -euo pipefail
+          kernel="$(find "$OUT_DIR" -path '*/kernel/kernel.macho' -type f | head -n 1)"
+          test -n "$kernel"
+          echo "kernel=$kernel"
+          python3 "$DEVICE_DIR/scripts/rewrite-arm64e-pac.py" "$kernel" --output "$kernel.swpac" --allow-arm64 --verify --stats --json | tee "$RUNNER_TEMP/swpac-tier1.json"
+          mv "$kernel.swpac" "$kernel"
+          sha256sum "$kernel"
+
+      - name: Build payload
+        id: payload
+        continue-on-error: true
+        if: steps.kernel.outcome == 'success'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          UNIXNU_ATH12K_DIR: ${{ github.workspace }}/unixnu-deps/Ath12kWifi
+          UNIXNU_UNIQUE_CHIP_ID: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID || '0123456789abcdef' }}
+          EXTRA_BOOT_ARGS: ${{ inputs.extra_boot_args }}
+        run: |
+          set -o pipefail
+          cd "$UNIXNU_DIR"
+          EXTRA_ARGS=()
+          if [ -n "$EXTRA_BOOT_ARGS" ]; then
+            for kv in $EXTRA_BOOT_ARGS; do
+              EXTRA_ARGS+=(--kernel-arg "$kv")
+            done
+          fi
+          ./unixnu build payload -D "$DEVICE_DIR" --os 26 --out "$OUT_DIR" --unique-chip-id "$UNIXNU_UNIQUE_CHIP_ID" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} 2>&1 | tee "$RUNNER_TEMP/payload.log"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Build userdata (dry-run by default)
+        id: userdata
+        continue-on-error: true
+        if: steps.kernel.outcome == 'success'
+        run: |
+          set -o pipefail
+          cd "$UNIXNU_DIR"
+          UD_ARGS=(--dry-run)
+          if [ "${{ inputs.build_userdata }}" = "true" ]; then UD_ARGS=(); fi
+          ./unixnu build userdata -D "$DEVICE_DIR" --os 26 --out "$OUT_DIR" ${UD_ARGS[@]+"${UD_ARGS[@]}"} 2>&1 | tee "$RUNNER_TEMP/userdata.log"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Pack boot image
+        id: bootimg
+        continue-on-error: true
+        if: steps.kernel.outcome == 'success'
+        run: |
+          set -o pipefail
+          cd "$UNIXNU_DIR"
+          RAMDISK_ARGS=()
+          if [ "${{ steps.payload.outcome }}" != "success" ]; then
+            RAMDISK_ARGS=(--ramdisk none)
+          fi
+          ./unixnu bootimg -D "$DEVICE_DIR" --os 26 --out "$OUT_DIR" \
+            --uefi "$UEFI_DIR" --dtb "$UEFI_DIR/Resources/DTBs/pipa.dtb" \
+            ${RAMDISK_ARGS[@]+"${RAMDISK_ARGS[@]}"} 2>&1 | tee "$RUNNER_TEMP/bootimg.log"
+          exit "${PIPESTATUS[0]}"
+
+      - name: Stage build outputs and logs
+        if: always()
+        run: |
+          set -euo pipefail
+          STAGE="$RUNNER_TEMP/linux-artifacts"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE/logs"
+          cp "$RUNNER_TEMP"/*.log "$STAGE/logs/" 2>/dev/null || true
+          cp "$RUNNER_TEMP"/*.json "$STAGE/logs/" 2>/dev/null || true
+          if [ -d "$OUT_DIR" ]; then
+            (cd "$GITHUB_WORKSPACE" && find out -type f \( -name 'boot.img' -o -name 'boot.json' -o -name 'payload.img' -o -name 'payload.json' -o -name 'kernel.macho' -o -name 'kernel.macho.json' -o -name 'userdata-root.json' -o -name '*.log' \) -exec cp --parents {} "$STAGE" \;)
+          fi
+          find "$STAGE" -type f -printf '%s %p\n' | sort -k2
+
+      - name: Upload logs and artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipa-ipados-26.5.2-linux-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/linux-artifacts
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Summarize and enforce kernel/payload/bootimg success
+        if: always()
+        env:
+          KERNEL_OUTCOME: ${{ steps.kernel.outcome }}
+          SWPAC_OUTCOME: ${{ steps.swpac.outcome }}
+          PAYLOAD_OUTCOME: ${{ steps.payload.outcome }}
+          USERDATA_OUTCOME: ${{ steps.userdata.outcome }}
+          BOOTIMG_OUTCOME: ${{ steps.bootimg.outcome }}
+        run: |
+          {
+            echo "## Linux UniXNU pipa iPadOS 26.5.2 build"
+            echo
+            echo "| Step | Outcome |"
+            echo "| --- | --- |"
+            echo "| kernel | $KERNEL_OUTCOME |"
+            echo "| swpac | $SWPAC_OUTCOME |"
+            echo "| payload | $PAYLOAD_OUTCOME |"
+            echo "| userdata | $USERDATA_OUTCOME |"
+            echo "| bootimg | $BOOTIMG_OUTCOME |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$KERNEL_OUTCOME" != "success" ] || [ "$PAYLOAD_OUTCOME" != "success" ] || [ "$BOOTIMG_OUTCOME" != "success" ]; then
+            echo "::error::Linux build did not complete cleanly (kernel=$KERNEL_OUTCOME payload=$PAYLOAD_OUTCOME bootimg=$BOOTIMG_OUTCOME)"
+            exit 1
+          fi
