@@ -40,6 +40,8 @@ jobs:
       UNIXNU_DIR: ${{ github.workspace }}/unixnu-deps/UniXNU
       UEFI_DIR: ${{ github.workspace }}/unixnu-deps/uefi-pipa
       ATH12K_DIR: ${{ github.workspace }}/unixnu-deps/Ath12kWifi
+      UNIXNU_CORE_REF: d87c345bbbb7e47f686d7463ad8489bd9a0138e0
+      ATH12K_REF: 7a7ea62c01535804e6da0e65ab01b5f01f6934df
     steps:
       - name: Checkout device repository
         uses: actions/checkout@v4
@@ -67,8 +69,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p unixnu-deps
-          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/UniXNU/UniXNU.git "$UNIXNU_DIR"
+          # Pin to the UniXNU revision the device repository was written against.
+          git clone --depth 1 --no-recurse-submodules https://github.com/UniXNU/UniXNU.git "$UNIXNU_DIR"
+          git -C "$UNIXNU_DIR" fetch --depth 1 origin "$UNIXNU_CORE_REF"
+          git -C "$UNIXNU_DIR" checkout --detach FETCH_HEAD
+          git -C "$UNIXNU_DIR" submodule update --init --recursive --depth 1
           git clone --depth 1 https://github.com/UniXNU/Ath12kWifi.git "$ATH12K_DIR"
+          git -C "$ATH12K_DIR" fetch --depth 1 origin "$ATH12K_REF"
+          git -C "$ATH12K_DIR" checkout --detach FETCH_HEAD
           git clone --depth 1 https://github.com/xVanTuring/uefi-pipa.git "$UEFI_DIR"
           echo "UniXNU core: $(git -C "$UNIXNU_DIR" rev-parse HEAD)"
           echo "Ath12kWifi:  $(git -C "$ATH12K_DIR" rev-parse HEAD)"
