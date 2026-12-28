@@ -129,6 +129,25 @@ if not _have_full_inputs:
                    if (p/'NativeLegacyDisplay.cpp').is_file()
                    and 'NATIVE_LEGACY_MACOS' in (p/'NativeLegacyDisplay.cpp').read_text(errors='ignore')),None)
     _use_macos27_display=bool(_is_macos27 and _kc_path and _gop_dir)
+    if not _use_macos27_display:
+        # The audio DSP objects compiled above call the QCOM transport helpers.
+        # The macOS 27.3 branch below compiles their C sources itself; the
+        # first-pass iPadOS path needs them too or the kernel link misses every
+        # qcom_glink/mdt/qmp/rpmh/smem/smp2p symbol.
+        qcom_rec=json.loads((ROOT/'build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/bsd/DEVELOPMENT/kern_exec.o.json').read_text().strip().rstrip(','))
+        for bsd_name in ('QcomGlink','QcomMdt','QcomQmp','QcomRpmh','QcomSmem','QcomSmp2p'):
+            qcom_src=ROOT/'kits/pipa'/f'{bsd_name}.c';qcom_o=fp_dir/f'{bsd_name}.o';qcom_cmd=[];qa=qcom_rec['arguments'];qi=0
+            while qi<len(qa):
+                v=qa[qi]
+                if v==qcom_rec['file']:qcom_cmd.append(str(qcom_src))
+                elif v in ('-o','-MF','-MT','-MJ'):
+                    if v=='-o':qcom_cmd+=['-o',str(qcom_o)]
+                    qi+=1
+                elif v=='-Xclang' and qi+1<len(qa) and qa[qi+1].startswith('-W'):qi+=1
+                elif not v.startswith('-W') and v not in ('-MD','-MP'):qcom_cmd.append(v)
+                qi+=1
+            run(qcom_cmd+['-Wall','-Werror','-Wno-unused-parameter','-I',str(ROOT/'kits/pipa')],cwd=qcom_rec['directory'])
+            objs.append(qcom_o);src_hashes[str(qcom_src.relative_to(ROOT))]=sha(qcom_src)
     if _use_macos27_display:
         kc_data=_kc_path.read_bytes()
         def _fileset_entries(blob):
