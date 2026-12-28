@@ -2,6 +2,8 @@
 
 Multi-OS **UniXNU** device repository (Format 2) for the **Xiaomi Pad 6 (`pipa`, Qualcomm SM8250-AC / Snapdragon 870)** supporting four Apple OS profiles:
 
+> **DeepSeek experimental fork:** This fork adds the `ipados-26.5.2-23F84` profile to the macOS Actions build matrix for host-side verification only. The profile has not been booted on hardware.
+
 | Profile (`board.toml`) | CLI Flag | Arch / XNU | Defconfig | `kernel_args` | Status |
 | --- | --- | --- | --- | --- | --- |
 | `ipados-17.7.11-21H461` (default) | `--os 17` | `arm64`, `xnu-10063.141.1` | `configs/pipa_defconfig` | 951 / 1000 B | Upstream baseline hardware-proven on `pipa`; new drivers host-verified only |
@@ -86,7 +88,7 @@ Qualcomm SM8250 (Kryo 585: 4× Cortex-A55 + 4× Cortex-A77) implements **ARMv8.2
 | `scripts/prepare-arm64e-rootfs.py` | One-command Tier 1 rootfs / IPSW / `dyld_shared_cache` staging pipeline (`scripts/test-prepare-arm64e-rootfs.py`, 3 tests) |
 | `scripts/setup-multiboot.py` | Safe `--dry-run`-default GPT multi-OS dual-boot planner (`docs/MULTIBOOT.md`, `scripts/test-multiboot.py`, 7 tests) |
 | `.github/workflows/ci.yml` | GitHub Actions CI (`host-verify` + conditional `uefi-build`) |
-| `.github/workflows/macos-build.yml` | GitHub Actions Apple Silicon (`macos-26`) workflow building `iPadOS 17.7.11`, `iPadOS 27.0.1`, and `macOS 27.3` with Tier 1 SW-PAC and `boot.img` packing via private release `uefi-pipa-v1` |
+| `.github/workflows/macos-build.yml` | GitHub Actions Apple Silicon (`macos-26`) workflow building `iPadOS 17.7.11`, `iPadOS 26.5.2`, `iPadOS 27.0.1`, and `macOS 27.3` with Tier 1 SW-PAC and `boot.img` packing via release `uefi-pipa-v1` |
 | `scripts/make-pipa-adt.py` | Standalone Apple Device Tree generator (`--ipad-identity`, `--ipad27-identity`, `--macos-identity`) |
 | `scripts/check-pipa.py` | Preflight verifier for `uefi-pipa`, `board.toml` (all 4 OS profiles), timebase/userdata checks, `NativeBattery`, 18 integrated drivers, 3-tier SW-PAC, multi-boot & CI |
 | `scripts/package.sh` | Standard UniXNU Format 2 packaging entrypoint (`--os 17`, `--os 26`, `--os 27`, or `--os macos-27`) |
@@ -173,15 +175,15 @@ cd ../unixnu-deps/UniXNU
 
 ### GitHub Actions Apple Silicon macOS Build (`macos-build.yml`)
 
-Private `DevEslam1/UniXNU-pipa-macos27` includes [`.github/workflows/macos-build.yml`](.github/workflows/macos-build.yml) to build `iPadOS 17.7.11`, `iPadOS 27.0.1`, and `macOS 27.3` on GitHub's `macos-26` (Apple Silicon) runner using verified `SILICIUM_UEFI.fd` and `pipa.dtb` stored on private GitHub Release `uefi-pipa-v1` (keeping git history 100% blob-free):
+This fork includes [`.github/workflows/macos-build.yml`](.github/workflows/macos-build.yml) to build `iPadOS 17.7.11`, `iPadOS 26.5.2`, `iPadOS 27.0.1`, and `macOS 27.3` on GitHub's `macos-26` (Apple Silicon) runner using verified `SILICIUM_UEFI.fd` and `pipa.dtb` from the `uefi-pipa-v1` release (keeping git history 100% blob-free):
 
 ```sh
-# Build all 3 OS profiles in parallel (iPadOS 17.7.11, iPadOS 27.0.1, macOS 27.3)
-gh workflow run macos-build.yml -R DevEslam1/UniXNU-pipa-macos27 -f os_profile=all
+# Build all 4 OS profiles in parallel (iPadOS 17.7.11, iPadOS 26.5.2, iPadOS 27.0.1, macOS 27.3)
+gh workflow run macos-build.yml -R MobInfinity/UniXNU-pipa-iPadOS26-DeepSeek -f os_profile=all
 
 # Or target a single profile with optional overrides:
-gh workflow run macos-build.yml -R DevEslam1/UniXNU-pipa-macos27 \
-  -f os_profile=ipados-27.0.1 \
+gh workflow run macos-build.yml -R MobInfinity/UniXNU-pipa-iPadOS26-DeepSeek \
+  -f os_profile=ipados-26.5.2 \
   -f enable_swpac_tier1=true \
   -f uefi_release_tag=uefi-pipa-v1
 ```

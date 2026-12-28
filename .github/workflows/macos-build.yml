@@ -11,6 +11,7 @@ on:
         options:
           - all
           - ipados-17.7.11
+          - ipados-26.5.2
           - ipados-27.0.1
           - macos-27.3
       uefi_release_tag:
@@ -82,6 +83,13 @@ jobs:
                   "profile": "ipados-17.7.11-21H461",
                   "defconfig": "pipa_defconfig",
                   "arm64e": False,
+              },
+              {
+                  "id": "ipados-26.5.2",
+                  "os_flag": "26",
+                  "profile": "ipados-26.5.2-23F84",
+                  "defconfig": "pipa_ipados26_defconfig",
+                  "arm64e": True,
               },
               {
                   "id": "ipados-27.0.1",
