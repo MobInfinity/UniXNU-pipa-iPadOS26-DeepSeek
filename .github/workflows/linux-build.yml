@@ -198,9 +198,9 @@ jobs:
             echo "::warning::Experimental XnuPrelink --allow-missing enabled: unresolved references will be stubbed; image is NOT bootable/flashable."
             cat >> "$DEVICE_DIR/board.toml" <<'EOF'
 
-            [os_overrides."ipados-26.5.2-23F84".kernel.prelink]
-            extra_args = ["--allow-missing"]
-            EOF
+          [os_overrides."ipados-26.5.2-23F84".kernel.prelink]
+          extra_args = ["--allow-missing"]
+          EOF
           fi
           ./unixnu build kernel -D "$DEVICE_DIR" --os 26 --out "$OUT_DIR" 2>&1 | tee "$RUNNER_TEMP/kernel.log"
           exit "${PIPESTATUS[0]}"
