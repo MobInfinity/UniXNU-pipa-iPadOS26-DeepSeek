@@ -191,6 +191,58 @@ jobs:
           ./unixnu build kernel -D "$DEVICE_DIR" --os 26 --out "$OUT_DIR" 2>&1 | tee "$RUNNER_TEMP/kernel.log"
           exit "${PIPESTATUS[0]}"
 
+      - name: Diagnose native kernel chained fixup imports
+        if: always()
+        run: |
+          set -euo pipefail
+          native="$(find "$OUT_DIR" -name 'mach.development*.noctf' -type f | head -n 1 || true)"
+          if [ -z "$native" ]; then
+            echo "no native kernel found"
+            exit 0
+          fi
+          echo "native=$native"
+          python3 - "$native" <<'PY'
+          import struct, sys
+          path = sys.argv[1]
+          data = open(path, 'rb').read()
+          magic, cputype, cpusubtype, filetype, ncmds, sizeofcmds, flags, reserved = struct.unpack_from('<IiiIIIII', data, 0)
+          print('filetype=%d ncmds=%d sizeofcmds=%d' % (filetype, ncmds, sizeofcmds))
+          at = 32
+          fix = None
+          for _ in range(ncmds):
+              cmd, size = struct.unpack_from('<II', data, at)
+              if cmd == 0x80000034:
+                  fix = struct.unpack_from('<I', data, at + 8)[0]
+              at += size
+          if fix is None:
+              print('no chained fixups')
+              sys.exit(0)
+          version, starts, imports_off, symbols_off, count, form, symbols_form = struct.unpack_from('<7I', data, fix)
+          print('chained_fixups version=%d imports_count=%d imports_format=%d symbols_format=%d' % (version, count, form, symbols_form))
+          entries = []
+          for index in range(count):
+              if form == 1:
+                  word = struct.unpack_from('<I', data, fix + imports_off + index * 4)[0]
+                  ordinal, weak, name_off = word & 0xff, (word >> 8) & 1, word >> 9
+              elif form == 2:
+                  word = struct.unpack_from('<I', data, fix + imports_off + index * 8)[0]
+                  ordinal, weak, name_off = word & 0xff, (word >> 8) & 1, word >> 9
+              elif form == 3:
+                  word = struct.unpack_from('<Q', data, fix + imports_off + index * 16)[0]
+                  ordinal, weak, name_off = word & 0xffff, (word >> 16) & 1, word >> 32
+              else:
+                  print('unsupported imports_format', form)
+                  break
+              base = fix + symbols_off + name_off
+              end = data.index(b'\0', base)
+              name = data[base:end].decode('utf-8', 'replace')
+              entries.append((name, ordinal, weak))
+          for name, ordinal, weak in sorted(entries)[:300]:
+              print('import %-60s ordinal=%d weak=%d' % (name, ordinal, weak))
+          if len(entries) > 300:
+              print('... %d more imports' % (len(entries) - 300))
+          PY
+
       - name: Rewrite arm64e PAC instructions in kernel
         id: swpac
         continue-on-error: true
