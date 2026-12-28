@@ -1,8 +1,8 @@
 diff --git a/scripts/unixnu/kernel.py b/scripts/unixnu/kernel.py
-index 43e7a3d..6dfe4a6 100644
+index 43e7a3d..a9bc47c 100644
 --- a/scripts/unixnu/kernel.py
 +++ b/scripts/unixnu/kernel.py
-@@ -99,8 +99,9 @@ def toolchain_path(path=None):
+@@ -99,10 +99,11 @@ def toolchain_path(path=None):
  def linux_env(ctx):
      """Environment of the kernel step on a Linux host, with the toolchain of scripts/linux/setup-toolchain.py.
  
@@ -12,9 +12,12 @@ index 43e7a3d..6dfe4a6 100644
 +    and pointer-authentication flags follow the selected OS and arch profiles: plain arm64 for iOS 17, arm64e for
 +    the newer iPadOS and macOS profiles, whose clang wrapper also keeps C++ static destructors in __mod_term_func.
      CCC_OVERRIDE_OPTIONS (read by the clang driver itself, so also by the archive builders that replay xnu's
-     compile records) turns off two warnings that upstream clang has and Apple clang does not; the builders compile
+-    compile records) turns off two warnings that upstream clang has and Apple clang does not; the builders compile
++    compile records) turns off warnings that upstream clang has and Apple clang does not; the builders compile
      with -Werror.
-@@ -112,13 +113,22 @@ def linux_env(ctx):
+     """
+     toolchain = Path(os.environ.get('UNIXNU_TOOLCHAIN', '/opt/unixnu-linux'))
+@@ -112,14 +113,23 @@ def linux_env(ctx):
          if not path.exists():
              raise Error(f'{path} missing; run "sudo scripts/linux/setup-toolchain.py {toolchain}"')
      fakeroot = ctx.tree / '.cache/fakeroot'
@@ -35,8 +38,10 @@ index 43e7a3d..6dfe4a6 100644
              'UNIXNU_PLATFORM_PATH': str(fakeroot / 'Platforms/iPhoneOS.platform'),
 -            'CROSS_CLANG': str(toolchain / 'llvm/bin/clang'), 'DARWIN_TRIPLE': 'arm64-apple-ios17.0',
 -            'CROSS_EXTRA_FLAGS': '-mllvm -disable-atexit-based-global-dtor-lowering',
+-            'CCC_OVERRIDE_OPTIONS': '# +-Wno-missing-designated-field-initializers +-Wno-unused-but-set-global'}
 +            'CROSS_CLANG': str(toolchain / 'llvm/bin/clang'), 'DARWIN_TRIPLE': f'{arch}-apple-ios{ios_version}',
 +            'CROSS_EXTRA_FLAGS': extra,
-             'CCC_OVERRIDE_OPTIONS': '# +-Wno-missing-designated-field-initializers +-Wno-unused-but-set-global'}
++            'CCC_OVERRIDE_OPTIONS': '# +-Wno-missing-designated-field-initializers +-Wno-missing-field-initializers +-Wno-unused-but-set-global'}
  
  
+ def archive_plan(ctx):
